@@ -1,0 +1,13 @@
+services:
+  demo:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a local demo password}
+    volumes:
+      - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./load.sql:/docker-entrypoint-initdb.d/02-load.sql:ro
+      - ./payments.csv:/tmp/payments.csv:ro
+      - ./probes.csv:/tmp/probes.csv:ro
+      - ./metrics.sql:/tmp/metrics.sql:ro
+    tmpfs:
+      - /var/lib/postgresql/data

@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payment intelligence | Mehran Johargir</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f1;color:#102e37;font:16px/1.5 system-ui}main{max-width:1190px;margin:auto;padding:3vw}header,nav,.metrics{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header,small,label{font:bold 13px monospace;letter-spacing:.05em}header{border-bottom:1px solid #bacac9;padding:18px 0;color:#006957}h1{font-size:clamp(30px,5vw,56px);letter-spacing:-.05em;margin:22px 0}select,a{padding:10px;font:inherit;color:inherit;border:1px solid #afc3bc;border-radius:6px;background:white}a{text-decoration:none}.metrics{margin:24px 0}.metrics div{flex:1;min-width:155px;padding:18px;background:white;border-radius:10px}b{display:block;font-size:28px;letter-spacing:-.04em}aside{padding:24px;background:#092636;color:white;border-radius:12px}aside small{color:#68efd1}h2{margin:28px 0 10px;font-size:22px}aside h2{margin:8px 0}p{max-width:850px;margin:8px 0}.scroll{overflow:auto;background:white;border-radius:10px}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap}td,th{padding:12px;border-bottom:1px solid #eef1ef}th{font-size:13px;color:#47656b}td:first-child,th:first-child{text-align:left}tr:hover{background:#e2f6f1}.bad{color:#ab3f17;font-weight:bold}i{display:block;background:#ef9361;height:5px;margin-top:5px}footer{padding:24px 0;font-size:14px}
+
+#plots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;margin-top:24px}
+section,details{background:white;border-radius:10px;padding:18px}
+section h3{margin:0 0 12px}.bar{display:grid;grid-template-columns:55px 1fr 94px;gap:8px;align-items:center;font-size:14px;padding:4px 0;text-align:right}
+.track{background:#edf3f3;border-radius:4px;overflow:hidden}.track i{background:#097864;height:13px;margin:0}
+section+section i{background:#c6562b!important}summary{cursor:pointer;font-weight:650}details{margin:8px 0}details p{font-size:15px}
+</style><main><header>MJ / PAYMENT OPERATIONS <span>SIMULATION · 7 DAYS · UTC</span></header>
+<nav><h1>Payment intelligence</h1><div><label>Provider <select id="bank"><option>All</option><option>Atlas</option><option>Birch</option><option>Cedar</option><option>Delta</option></select></label> <a href="hourly.csv" download>CSV ↓</a></div></nav>
+<div id="metrics" class="metrics"></div><aside id="action"></aside>
+<div id="plots"></div><h2>Provider performance</h2><p>Weekly availability target 99.9% per provider. Failed probes count toward downtime. Declined payments do not.</p>
+<div class="scroll"><table><thead><tr><th>Provider</th><th>Attempts</th><th>Paid %</th><th>Availability</th><th>Down min</th><th>Declines</th><th>Timeouts</th><th>Timeout value</th></tr></thead><tbody id="perf"></tbody></table></div>
+<h2 id="count"></h2><p>Sorted by payment value awaiting confirmation. A timeout leaves settlement unknown. Check status before retrying.</p>
+<div class="scroll"><table><thead><tr><th>Provider</th><th>Day / UTC</th><th>Signal</th><th>Attempts</th><th>Slow</th><th>Declines</th><th>Timeouts</th><th>Timeout value</th></tr></thead><tbody id="alerts"></tbody></table></div>
+<h2>Decision notes</h2><p>Four investigations using simulated evidence. Select a question for the reasoning and follow-up metric.</p>
+<details><summary>Cedar · Which payments should operations reconcile first?</summary><p>During day 6 at 10:00 UTC, 654 attempts timed out. The $65,909.18 in uncertain payments exceeds the Atlas incident by $13,250.13. Prioritize status inquiries for Cedar, then Atlas. Hold retries until each payment has a definitive outcome. Measure remaining unresolved value after 30 minutes. This dataset has no settlement feed.</p></details>
+<details><summary>Birch · Would switching providers improve conversion?</summary><p>Day 7, 01:00–07:00 UTC saw 2,109 declines in 9,226 attempts with passing probes. Break down issuer codes and customer eligibility before shifting traffic. If a provider-specific fault is confirmed, test a limited reroute on eligible new payments and compare paid rates and duplicate counts.</p></details>
+<details><summary>Delta · Does a missing hour prove an outage?</summary><p>On day 6 at 16:00 UTC all 60 probes passed, yet no requests appeared. Compare gateway totals with ingestion counts and routing changes. Backfill missing events if the gateway saw requests. Close the data incident when counts reconcile.</p></details>
+<details><summary>Atlas · When is recovery complete?</summary><p>Day 7 had 12 failed probe minutes at 08:00 UTC. Later, all 10,948 attempts between 11:00 and 15:00 exceeded 1.5 seconds. Keep a separate latency investigation open. A proposed exit criterion is two consecutive hours below 15% slow calls with at least 100 observations each.</p></details>
+<footer><details><summary>How alerts work</summary><p>One probe per minute. Any failed probe triggers a flag. Traffic below 25% of the previous 24-hour median triggers a gap alert. With at least 100 attempts, hourly limits are 3% timeouts, 10% declines and 15% over 1.5 seconds. Slow requests include timeouts. These are illustrative thresholds. All values are simulated USD.</p></details></footer></main>
+<script>
+const data=__ROWS__;
+const maxValue=Math.max(1,...data.map(r=>r.uncertain_cents)); const el=id=>document.getElementById(id), num=n=>n.toLocaleString('en-US'), money=n=>'$'+(n/100).toLocaleString('en-US',{minimumFractionDigits:2}), pct=n=>(100*n).toFixed(3)+'%';
+const sum=(rows,k)=>rows.reduce((s,r)=>s+r[k],0);
+function render(){
+ const choice=el('bank').value, rows=data.filter(r=>choice==='All'||r.bank===choice), total=k=>sum(rows,k);
+ const alerts=rows.filter(r=>r.flags).sort((a,b)=>b.uncertain_cents-a.uncertain_cents);
+ const cards=[['ATTEMPTS',num(total('attempts'))],['PAID RATE',pct(total('paid')/total('attempts'))],['PROBE AVAILABILITY',pct(1-total('failed_minutes')/(60*rows.length))],['TIMEOUT VALUE',money(total('uncertain_cents'))]];
+ el('metrics').innerHTML=cards.map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('');
+ function chart(title,key,fmt){
+  const values=Array.from({length:7},(_,i)=>sum(rows.filter(r=>Math.floor(r.hour_id/24)===i),key));
+  const max=Math.max(1,...values);
+  return '<section><h3>'+title+'</h3>'+values.map((v,i)=>'<div class="bar">Day '+(i+1)+'<div class="track"><i style="width:'+100*v/max+'%"></i></div>'+fmt(v)+'</div>').join('')+'</section>';
+ }
+ el('plots').innerHTML=chart('Daily timeout value','uncertain_cents',money)+chart('Daily declines','declines',num);
+ const lead=alerts[0], advice={Cedar:'Reconcile Cedar first',Atlas:'Check Atlas settlement and latency separately',Birch:'Investigate the decline spike',Delta:'Trace the missing traffic'};
+ const msg={Cedar:'Cedar had 36 failed probe minutes. Reconcile the uncertain payments before any retry. Use the probe timeline to scope the investigation.',Atlas:'The 12-minute outage preceded four hours of slow responses. Check latency after recovery before closing the incident.',Birch:'Six consecutive hours exceeded the decline threshold with no failed probes. Compare rejection codes and issuer rules before routing traffic away.',Delta:'No attempts were recorded for one hour despite successful probes. Compare gateway counters, routing and log ingestion before declaring an outage.'};
+ el('action').innerHTML='<small>FIRST INVESTIGATION · WEEKLY REVIEW</small><h2>'+advice[lead.bank]+'</h2><p>'+msg[lead.bank]+'</p>';
+ el('perf').innerHTML=[...new Set(rows.map(r=>r.bank))].map(b=>{
+ const group=rows.filter(r=>r.bank===b), s=k=>sum(group,k), av=1-s('failed_minutes')/(group.length*60);
+ return '<tr><td>'+b+'</td><td>'+num(s('attempts'))+'</td><td>'+pct(s('paid')/s('attempts'))+'</td><td class="'+(av<.999?'bad':'')+'">'+pct(av)+'</td><td>'+s('failed_minutes')+'</td><td>'+num(s('declines'))+'</td><td>'+num(s('timeouts'))+'</td><td>'+money(s('uncertain_cents'))+'</td></tr>'}).join('');
+ el('count').textContent=alerts.length+' flagged provider-hours';
+ el('alerts').innerHTML=alerts.map(r=>'<tr><td>'+r.bank+'</td><td>D'+(1+Math.floor(r.hour_id/24))+' / '+String(r.hour_id%24).padStart(2,'0')+':00</td><td>'+r.flags+'</td><td>'+num(r.attempts)+'</td><td>'+num(r.slow)+'</td><td>'+num(r.declines)+'</td><td>'+num(r.timeouts)+'</td><td>'+money(r.uncertain_cents)+'<i style="width:'+100*r.uncertain_cents/maxValue+'%"></i></td></tr>').join('');
+}
+el('bank').onchange=render;render();
+</script></html>
+
